@@ -1,0 +1,111 @@
+<!DOCTYPE html>
+<html lang="en" xmlns:th="http://www.thymeleaf.org">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>SmartPark — Smart Toll & Parking</title>
+    <link rel="stylesheet" th:href="@{/css/style.css}">
+</head>
+<body>
+<div class="app-shell">
+    <aside class="sidebar">
+        <div class="brand"><div class="brand-icon">🚗</div><div><strong>SmartPark</strong><span>Toll & Parking</span></div></div>
+        <nav>
+            <a class="active" href="#dashboard">⌂ <span>Dashboard</span></a>
+            <a href="#parking">▦ <span>Parking</span></a>
+            <a href="#vehicles">🚘 <span>Vehicles</span></a>
+            <a href="#activity">↗ <span>Activity</span></a>
+        </nav>
+        <div class="side-note"><span class="live-dot"></span> System Online<br><small>Automatic allocation enabled</small></div>
+    </aside>
+
+    <main class="main">
+        <header class="topbar">
+            <div><p class="eyebrow">SMART PARKING MANAGEMENT</p><h1>Dashboard <span class="wave">👋</span></h1><p class="muted">Simple, automatic toll and parking management.</p></div>
+            <button class="primary entry-button" onclick="openEntry()">＋ Toll / Vehicle Entry</button>
+        </header>
+
+        <div th:if="${notice}" class="toast" th:classappend="${notice.startsWith('ENTRY_OK') || notice.startsWith('EXIT_OK') || notice.startsWith('RATE_OK')} ? ' success' : ' error'">
+            <span th:if="${notice.startsWith('ENTRY_OK')}">✓ <b>Entry successful.</b> Slot <b th:text="${notice.split(':')[1]}"></b> assigned automatically.</span>
+            <span th:if="${notice.startsWith('EXIT_OK')}">✓ <b>Exit completed.</b> <span th:text="${notice.split(':')[1]}"></span> · Total <b>৳ <span th:text="${notice.split(':')[2]}"></span></b></span>
+            <span th:if="${notice.startsWith('RATE_OK')}">✓ <b th:text="${notice.split(':')[1] + ' toll rate updated successfully.'}"></b></span>
+            <span th:if="${!notice.startsWith('ENTRY_OK') && !notice.startsWith('EXIT_OK') && !notice.startsWith('RATE_OK')}" th:text="${notice}"></span>
+        </div>
+
+        <section id="dashboard" class="hero-card">
+            <div class="hero-copy"><div class="live-label"><span class="live-dot"></span> LIVE PARKING STATUS</div><h2>Parking is <span th:text="${available > 0 ? 'available' : 'full'}">available</span></h2><p>Enter a vehicle once. The system saves it, finds a slot and calculates the toll automatically.</p><div class="hero-actions"><button class="primary" onclick="openEntry()">🚘 Start Vehicle Entry</button><a class="secondary-btn" href="#parking">View parking →</a></div></div>
+            <div class="hero-ring" th:style="'--usage:' + ${utilization}"><div class="ring-inner"><strong th:text="${utilization + '%'}">0%</strong><span>occupied</span></div></div>
+        </section>
+
+        <section class="stats">
+            <div class="stat-card"><div class="stat-icon blue">🚘</div><div><span>Vehicles Inside</span><strong th:text="${occupied}">0</strong><small>Currently parked</small></div></div>
+            <div class="stat-card"><div class="stat-icon green">🅿️</div><div><span>Available Slots</span><strong th:text="${available}">0</strong><small>Ready for entry</small></div></div>
+            <div class="stat-card"><div class="stat-icon purple">▦</div><div><span>Total Slots</span><strong th:text="${totalSlots}">12</strong><small>Parking capacity</small></div></div>
+            <div class="stat-card"><div class="stat-icon orange">৳</div><div><span>Completed Revenue</span><strong>৳ <span th:text="${#numbers.formatDecimal(revenue,1,0)}">0</span></strong><small>Paid toll + parking</small></div></div>
+        </section>
+
+        <section id="parking" class="panel parking-panel">
+            <div class="section-head"><div><h2>Live Parking Area</h2><p class="muted">🟢 Available · 🔴 Occupied · Click an occupied slot to exit.</p></div><div class="capacity"><b th:text="${occupied + ' / ' + totalSlots}">0 / 12</b><span>occupied</span></div></div>
+            <div class="parking-grid">
+                <div th:each="slot : ${slots}" class="slot-card" th:classappend="${slot.occupied} ? 'is-occupied' : 'is-free'" th:attr="id='slot-' + ${slot.slotNumber.replace('-', '_')},data-slot=${slot.slotNumber},data-plate=${activePlateBySlot[slot.slotNumber]}" onclick="slotClick(this)">
+                    <div class="slot-top"><span class="slot-dot"></span><span th:text="${slot.slotNumber}">A-01</span></div>
+                    <div class="slot-status" th:text="${slot.occupied ? 'Occupied' : 'Available'}">Available</div>
+                    <div class="slot-plate" th:if="${slot.occupied}" th:text="${activePlateBySlot[slot.slotNumber]}">DHAKA-GA-1234</div>
+                    <div class="slot-action" th:text="${slot.occupied ? 'Click for auto exit →' : 'Ready for vehicle'}">Ready for vehicle</div>
+                </div>
+            </div>
+        </section>
+
+        <section class="two-col">
+            <div id="vehicles" class="panel">
+                <div class="section-head"><div><h2>Vehicles Inside</h2><p class="muted">Only vehicles currently parked are shown.</p></div><button class="ghost" onclick="openEntry()">＋ New Entry</button></div>
+                <div class="vehicle-list">
+                    <div th:each="v : ${vehicles}" class="vehicle-row clickable" th:attr="data-plate=${v.numberPlate},data-slot=${activeSlotByPlate[v.numberPlate]}" onclick="showVehicleSpot(this)">
+                        <div class="vehicle-avatar" th:text="${v.type == 'MOTORCYCLE' ? '🏍️' : (v.type == 'BUS' ? '🚌' : (v.type == 'TRUCK' ? '🚚' : '🚗'))}">🚗</div>
+                        <div class="vehicle-main"><b th:text="${v.numberPlate}">DHAKA-GA-1234</b><span th:text="${v.type + (v.ownerName != null && !v.ownerName.isBlank() ? ' · ' + v.ownerName : '')}">CAR</span></div>
+                        <div class="vehicle-spot"><span>Parked at</span><b th:text="${activeSlotByPlate[v.numberPlate]}">A-01</b></div><span class="arrow">→</span>
+                    </div>
+                    <div th:if="${vehicles.isEmpty()}" class="empty-vehicle"><div>🚘</div><b>No vehicle is parked</b><span>When a vehicle enters from Toll / Vehicle Entry, it will appear here automatically.</span><button class="ghost" onclick="openEntry()">Start first entry</button></div>
+                </div>
+            </div>
+
+            <div class="panel rates">
+                <div class="section-head"><div><h2>Toll Rates</h2><p class="muted">Edit the amount here. New entries use it automatically.</p></div><span class="auto-pill">AUTO</span></div>
+                <div th:each="rate : ${rates}" class="rate-row">
+                    <div class="rate-name"><b th:text="${rate.vehicleType}">CAR</b><small>Automatic toll</small></div>
+                    <form method="post" action="/rate" class="rate-form"><input type="hidden" name="id" th:value="${rate.id}"><span class="currency">৳</span><input class="rate-input" type="number" name="rate" min="0" step="1" th:value="${rate.rate}" required><button class="save-rate" type="submit">Save</button></form>
+                </div>
+            </div>
+        </section>
+
+        <section id="activity" class="panel">
+            <div class="section-head"><div><h2>Recent Activity</h2><p class="muted">Entry and exit history is saved automatically.</p></div></div>
+            <div class="table-wrap"><table><thead><tr><th>Vehicle</th><th>Slot</th><th>Entry</th><th>Exit</th><th>Toll</th><th>Parking</th><th>Total</th><th>Status</th></tr></thead><tbody>
+                <tr th:each="r : ${records}"><td><b th:text="${r.numberPlate}">DHAKA-GA-1234</b><small th:text="${r.vehicleType}">CAR</small></td><td th:text="${r.slotNumber}">A-01</td><td th:text="${#temporals.format(r.entryTime,'dd MMM, hh:mm a')}">24 Aug</td><td th:text="${r.exitTime == null ? '—' : #temporals.format(r.exitTime,'dd MMM, hh:mm a')}">—</td><td>৳ <span th:text="${r.tollFee}">100</span></td><td>৳ <span th:text="${r.parkingFee}">0</span></td><td><b>৳ <span th:text="${r.active ? r.tollFee : r.fee}">100</span></b></td><td><span class="status" th:classappend="${r.active} ? 'inside' : 'done'" th:text="${r.active ? 'Inside' : 'Completed'}">Inside</span></td></tr>
+                <tr th:if="${records.isEmpty()}"><td colspan="8" class="empty">No activity yet. Start a Toll / Vehicle Entry.</td></tr>
+            </tbody></table></div>
+        </section>
+        <footer>SmartPark • Spring Boot + H2 • Automatic entry, allocation and exit</footer>
+    </main>
+</div>
+
+<div id="entryModal" class="modal"><div class="modal-card"><button class="close" onclick="closeEntry()">×</button><div class="modal-icon">🚘</div><h2>Toll / Vehicle Entry</h2><p class="muted">New vehicles are saved automatically. Previously registered vehicles can be selected here.</p>
+    <div class="entry-tabs"><button class="tab active" onclick="showEntryMode('new',this)">New vehicle</button><button class="tab" onclick="showEntryMode('existing',this)">Known vehicles</button></div>
+    <div id="newMode"><form method="post" action="/entry" class="entry-form"><label>Vehicle Number</label><input name="numberPlate" placeholder="e.g. DHAKA-GA-1234" required autocomplete="off"><label>Vehicle Type</label><select name="vehicleType"><option>CAR</option><option>BUS</option><option>TRUCK</option><option>MOTORCYCLE</option></select><label>Owner Name <span>(optional)</span></label><input name="ownerName" placeholder="Optional"><button class="primary full" type="submit">Enter & Assign Slot Automatically</button></form></div>
+    <div id="existingMode" class="hidden"><div class="entry-list"><div th:each="v : ${allVehicles}" class="entry-option" onclick="submitExisting(this)"><div class="vehicle-avatar" th:text="${v.type == 'MOTORCYCLE' ? '🏍️' : (v.type == 'BUS' ? '🚌' : (v.type == 'TRUCK' ? '🚚' : '🚗'))}">🚗</div><div><b th:text="${v.numberPlate}">DHAKA-GA-1234</b><span th:text="${v.type}">CAR</span></div><span class="arrow">→</span><form method="post" action="/entry"><input type="hidden" name="numberPlate" th:value="${v.numberPlate}"><input type="hidden" name="vehicleType" th:value="${v.type}"></form></div></div><div th:if="${allVehicles.isEmpty()}" class="empty-vehicle compact"><div>🚘</div><b>No known vehicles</b><span>Use New vehicle for the first entry.</span></div></div>
+</div></div>
+
+<div id="exitModal" class="modal"><div class="modal-card small"><button class="close" onclick="closeExit()">×</button><div class="modal-icon red">🚪</div><h2 id="exitTitle">Exit Parking</h2><p id="exitText" class="muted">This vehicle will be checked out, fee calculated and the slot released automatically.</p><form method="post" action="/exit"><input id="exitSlot" type="hidden" name="slotNumber"><button class="primary full danger" type="submit">Confirm Exit & Calculate Fee</button></form></div></div>
+
+<script>
+function openEntry(){document.getElementById('entryModal').classList.add('show')}
+function closeEntry(){document.getElementById('entryModal').classList.remove('show')}
+function closeExit(){document.getElementById('exitModal').classList.remove('show')}
+function showEntryMode(mode,btn){document.querySelectorAll('.tab').forEach(x=>x.classList.remove('active'));btn.classList.add('active');document.getElementById('newMode').classList.toggle('hidden',mode!=='new');document.getElementById('existingMode').classList.toggle('hidden',mode!=='existing')}
+function submitExisting(el){el.querySelector('form').submit()}
+function slotClick(el){if(!el.classList.contains('is-occupied'))return;document.getElementById('exitSlot').value=el.dataset.slot;document.getElementById('exitTitle').textContent='Exit · '+el.dataset.slot;document.getElementById('exitText').textContent=(el.dataset.plate||'Vehicle')+' is parked here. Confirm to calculate the fee and release the slot automatically.';document.getElementById('exitModal').classList.add('show')}
+function showVehicleSpot(el){const slot=el.dataset.slot;if(!slot)return;const target=document.getElementById('slot-'+slot.replace('-','_'));if(!target)return;document.querySelectorAll('.slot-card').forEach(x=>x.classList.remove('spot-focus'));target.classList.add('spot-focus');target.scrollIntoView({behavior:'smooth',block:'center'});setTimeout(()=>target.classList.remove('spot-focus'),2200)}
+window.onclick=function(e){if(e.target.classList.contains('modal'))e.target.classList.remove('show')}
+</script>
+</body>
+</html>
